@@ -1,10 +1,16 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable, SetMetadata } from '@nestjs/common';
+import { CanActivate, createParamDecorator, ExecutionContext, ForbiddenException, Injectable, SetMetadata } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
-import type { Request } from 'express';
-import { SESSION_COOKIE, SessionService } from './session.service';
+import type { Request, Response } from 'express';
+import { SESSION_COOKIE, SessionService, type WorkspaceIdentity } from './session.service';
+import { adminLocked, validUnlock } from './admin-unlock';
 
 export const PublicRoute = () => SetMetadata('publicRoute', true);
+export const AdminOnly = (unlock = false) => SetMetadata('adminAccess', unlock ? 'unlocked' : 'admin');
+type WorkspaceRequest = Request & { workspaceIdentity: WorkspaceIdentity };
+export const WorkspaceUser = createParamDecorator((_data, context: ExecutionContext) =>
+  context.switchToHttp().getRequest<WorkspaceRequest>().workspaceIdentity,
+);
 
 export function readSessionCookie(request: Request) {
   const prefix = SESSION_COOKIE + '=';
@@ -22,6 +28,7 @@ export class AuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext) {
     const request = context.switchToHttp().getRequest<Request>();
+    context.switchToHttp().getResponse<Response>().setHeader('Cache-Control', 'no-store');
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
       const origins = this.config.get<string>('CORS_ALLOWED_ORIGINS', 'http://localhost:3000').split(',').map((origin) => origin.trim());
       if (request.headers['sec-fetch-site'] === 'cross-site' ||
@@ -30,7 +37,11 @@ export class AuthGuard implements CanActivate {
       }
     }
     if (this.reflector.getAllAndOverride('publicRoute', [context.getHandler(), context.getClass()])) return true;
-    await this.sessions.current(readSessionCookie(request));
+    const identity = await this.sessions.current(readSessionCookie(request));
+    const access = this.reflector.getAllAndOverride<string>('adminAccess', [context.getHandler(), context.getClass()]);
+    if (access && identity.role !== 'ADMIN') throw new ForbiddenException('Store Admin access is required.');
+    if (access === 'unlocked' && !validUnlock(identity.unlockedUntil)) throw adminLocked();
+    (request as WorkspaceRequest).workspaceIdentity = identity;
     return true;
   }
 }

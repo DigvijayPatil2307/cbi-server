@@ -6,6 +6,9 @@ import { pricePurchase, purchaseInput, purchaseTotal } from './purchase-pricing'
 
 const withLines = { lines: { orderBy: { id: 'asc' as const } } };
 
+import { AdminOnly } from '../auth/auth.guard';
+
+@AdminOnly()
 @Controller('purchases')
 export class PurchasesController {
   constructor(private readonly db: PrismaService) {}

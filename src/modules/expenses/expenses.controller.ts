@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Post } from '@nestjs/common';
 import { z } from 'zod';
-import { dateInput, money, readInput, requestId } from '../../common/business-input';
+import { dateInput, money, readInput, requestId, singleLine, textField } from '../../common/business-input';
 import { serializable } from '../../common/business-transaction';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -8,13 +8,16 @@ const expenseInput = z.strictObject({
   requestId,
   date: dateInput,
   category: z.enum(['Shop Rent', 'Electricity', 'Labor Salaries', 'Office & Tea', 'CUSTOM']),
-  customCategory: z.string().trim().max(100),
-  description: z.string().trim().min(1).max(400),
+  customCategory: singleLine(100),
+  description: textField(400),
   amount: money.refine((value) => value.gte(1), 'Enter at least ₹1.00.'),
 }).refine((input) => input.category !== 'CUSTOM' || input.customCategory.length > 0, {
   path: ['customCategory'], message: 'Enter a custom category name.',
 });
 
+import { AdminOnly } from '../auth/auth.guard';
+
+@AdminOnly()
 @Controller('expenses')
 export class ExpensesController {
   constructor(private readonly db: PrismaService) {}

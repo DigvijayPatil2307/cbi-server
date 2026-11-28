@@ -5,14 +5,18 @@ export const rounded = (value: Prisma.Decimal, digits = 2) => value.toDecimalPla
 export const totalOf = (values: Prisma.Decimal[]) => values.reduce((sum, value) => sum.plus(value), amount(0));
 
 export function splitCharge(charge: Prisma.Decimal, bases: Prisma.Decimal[]) {
-  const sum = totalOf(bases);
-  const paise = charge.times(100);
-  const quotas = bases.map((base, index) => {
-    const exact = sum.isZero() ? paise.div(bases.length) : paise.times(base).div(sum);
-    return { index, floor: exact.floor(), fraction: exact.minus(exact.floor()) };
+  const paise = BigInt(charge.times(100).toFixed(0));
+  const weights = bases.map((base) => BigInt(base.times(100).toFixed(0)));
+  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0n);
+  const denominator = totalWeight || BigInt(weights.length);
+  const quotas = weights.map((weight, index) => {
+    const numerator = paise * (totalWeight ? weight : 1n);
+    return { index, floor: numerator / denominator, remainder: numerator % denominator };
   });
-  const remainder = paise.minus(totalOf(quotas.map((quota) => quota.floor))).toNumber();
-  const ranked = [...quotas].sort((a, b) => b.fraction.comparedTo(a.fraction) || a.index - b.index);
-  for (const quota of ranked.slice(0, remainder)) quota.floor = quota.floor.plus(1);
-  return quotas.map((quota) => quota.floor.div(100));
+  const unallocated = paise - quotas.reduce((sum, quota) => sum + quota.floor, 0n);
+  const ranked = [...quotas].sort((a, b) =>
+    a.remainder === b.remainder ? a.index - b.index : a.remainder > b.remainder ? -1 : 1,
+  );
+  for (const quota of ranked.slice(0, Number(unallocated))) quota.floor += 1n;
+  return quotas.map((quota) => amount(quota.floor.toString()).div(100));
 }

@@ -3,13 +3,15 @@ import { z } from 'zod';
 import { decimal, readInput } from '../../common/business-input';
 import { PrismaService } from '../prisma/prisma.service';
 import { inventoryRows } from './stock-queries';
+import { AdminOnly, WorkspaceUser } from '../auth/auth.guard';
+import type { WorkspaceIdentity } from '../auth/session.service';
 
 @Controller('inventory')
 export class InventoryController {
   constructor(private readonly db: PrismaService) {}
 
   @Get()
-  list() { return inventoryRows(this.db); }
+  list(@WorkspaceUser() user: WorkspaceIdentity) { return inventoryRows(this.db, user.role === 'ADMIN'); }
 
   @Get('movements')
   ledger() {
@@ -23,6 +25,7 @@ export class InventoryController {
     });
   }
 
+  @AdminOnly()
   @Patch(':id/threshold')
   async threshold(@Param('id', ParseIntPipe) id: number, @Body() raw: unknown) {
     const { minimumStock } = readInput(z.strictObject({ minimumStock: decimal(6, 8) }), raw);

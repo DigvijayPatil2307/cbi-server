@@ -10,6 +10,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { customerInvoice, invoiceInclude } from './invoice-read';
 import { invoicePdf } from './invoice-pdf';
 import { priceSale, saleInput, salesQuote } from './sale-pricing';
+import { WorkspaceUser } from '../auth/auth.guard';
+import type { WorkspaceIdentity } from '../auth/session.service';
 
 @Controller('invoices')
 export class SalesController {
@@ -64,7 +66,7 @@ export class SalesController {
   }
 
   @Post()
-  async create(@Body() raw: unknown) {
+  async create(@Body() raw: unknown, @WorkspaceUser() user: WorkspaceIdentity) {
     const input = readInput(saleInput, raw);
     const { lines, totals } = priceSale(input, this.quoteSecret());
     const date = new Date(todayAtStore() + 'T00:00:00.000Z');
@@ -87,12 +89,13 @@ export class SalesController {
         }
       }
       const byId = new Map(products.map((product) => [product.id, product]));
+      const staffId = user.role === 'STAFF' ? user.id : undefined;
       const invoice = await tx.invoice.create({
         data: {
-          requestId: input.requestId, date, customerName: input.customerName, customerPhone: input.customerPhone,
+          requestId: input.requestId, staffId, date, customerName: input.customerName, customerPhone: input.customerPhone,
           customerAddress: input.customerAddress, includesTax: input.includesTax, ...totals,
           payments: input.initialPayment.gt(0) ? {
-            create: { date, amount: input.initialPayment, mode: input.mode, note: 'Initial payment at billing' },
+            create: { date, staffId, amount: input.initialPayment, mode: input.mode, note: 'Initial payment at billing' },
           } : undefined,
         },
       });

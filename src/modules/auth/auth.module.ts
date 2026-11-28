@@ -6,9 +6,12 @@ import { AuthAttempts } from './auth-attempts.service';
 import { PasswordResetService } from './password-reset.service';
 import { SessionService } from './session.service';
 import { DraftsController } from './drafts.controller';
+import { ProfileController } from './profile.controller';
+import { BrandingController } from './branding.controller';
+import { StaffController } from './staff.controller';
 
 @Module({
-  controllers: [AuthController, DraftsController],
+  controllers: [AuthController, DraftsController, ProfileController, BrandingController, StaffController],
   providers: [
     SessionService,
     PasswordResetService,

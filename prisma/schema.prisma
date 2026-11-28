@@ -6,11 +6,21 @@ datasource db {
   provider = "postgresql"
 }
 
+model StoreBranding {
+  id      Int    @id @default(1)
+  logoSvg String @map("logo_svg")
+
+  @@map("store_branding")
+}
+
 model AdminAccount {
   id                Int     @id @default(1)
   email             String  @unique
   passwordHash      String  @map("password_hash")
   credentialVersion Int     @default(1) @map("credential_version")
+  displayName       String? @map("display_name") @db.VarChar(80)
+  profilePhone      String? @map("profile_phone") @db.VarChar(30)
+  profilePhoto      Bytes?  @map("profile_photo")
   sessions          AdminSession[]
   reset             PasswordReset?
   drafts            WorkspaceDraft[]
@@ -23,10 +33,48 @@ model AdminSession {
   adminId           Int          @map("admin_id")
   credentialVersion Int         @map("credential_version")
   expiresAt         DateTime     @map("expires_at") @db.Timestamptz(3)
+  unlockedUntil     DateTime?    @map("unlocked_until") @db.Timestamptz(3)
+  unlockVersion     Int          @default(0) @map("unlock_version")
   admin             AdminAccount @relation(fields: [adminId], references: [id], onDelete: Cascade)
 
   @@index([adminId, expiresAt])
   @@map("admin_sessions")
+}
+
+model StaffAccount {
+  id           Int          @id @default(autoincrement())
+  email        String       @unique
+  displayName  String       @map("display_name") @db.VarChar(80)
+  passwordHash String       @map("password_hash")
+  disabledAt   DateTime?    @map("disabled_at") @db.Timestamptz(3)
+  sessions     StaffSession[]
+  drafts       StaffDraft[]
+  invoices     Invoice[]
+  payments     Payment[]
+
+  @@map("staff_accounts")
+}
+
+model StaffSession {
+  tokenHash String       @id @map("token_hash")
+  staffId   Int          @map("staff_id")
+  expiresAt DateTime     @map("expires_at") @db.Timestamptz(3)
+  staff     StaffAccount @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([staffId])
+  @@map("staff_sessions")
+}
+
+model StaffDraft {
+  staffId   Int          @map("staff_id")
+  kind      String
+  data      Json
+  revision  Int          @default(1)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  staff     StaffAccount @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@id([staffId, kind])
+  @@map("staff_drafts")
 }
 
 model PasswordReset {
@@ -125,6 +173,8 @@ model PurchaseLine {
 }
 
 model Invoice {
+  staffId Int? @map("staff_id")
+  staff StaffAccount? @relation(fields: [staffId], references: [id], onDelete: Restrict)
   id              Int           @id @default(autoincrement())
   requestId       String        @unique @map("request_id")
   date            DateTime      @db.Date
@@ -190,6 +240,8 @@ model StockMovement {
 }
 
 model Payment {
+  staffId Int? @map("staff_id")
+  staff StaffAccount? @relation(fields: [staffId], references: [id], onDelete: Restrict)
   id          Int      @id @default(autoincrement())
   requestId   String?  @unique @map("request_id")
   invoiceId   Int      @map("invoice_id")

@@ -2,19 +2,21 @@ import { z } from 'zod';
 import { dateInput, decimal, money, quantity, recordId, requestId } from '../../common/business-input';
 import { amount, rounded, splitCharge, totalOf } from '../../common/business-money';
 
+export const purchaseLine = z.strictObject({
+  productId: recordId,
+  quantity,
+  enteredRate: money,
+  offerPercent: decimal(2, 3).refine((value) => value.lte(100), 'Offer must be 0 to 100%.'),
+  gstPercent: z.union([z.literal(0), z.literal(5), z.literal(12), z.literal(18), z.literal(28)]),
+});
+
 export const purchaseInput = z.strictObject({
   requestId,
   supplierId: recordId,
   date: dateInput,
   transport: money,
   hamali: money,
-  lines: z.array(z.strictObject({
-    productId: recordId,
-    quantity,
-    enteredRate: money,
-    offerPercent: decimal(2, 3).refine((value) => value.lte(100), 'Offer must be 0 to 100%.'),
-    gstPercent: z.union([z.literal(0), z.literal(5), z.literal(12), z.literal(18), z.literal(28)]),
-  })).min(1).max(100),
+  lines: z.array(purchaseLine).min(1).max(100),
 });
 
 export function pricePurchase(input: z.output<typeof purchaseInput>) {

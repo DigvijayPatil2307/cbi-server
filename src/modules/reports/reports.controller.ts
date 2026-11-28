@@ -1,7 +1,11 @@
 import { Controller, Get } from '@nestjs/common';
 import { todayAtStore } from '../../common/business-date';
 import { PrismaService } from '../prisma/prisma.service';
+import { profitSummary } from './profit-summary';
 
+import { AdminOnly } from '../auth/auth.guard';
+
+@AdminOnly(true)
 @Controller('reports')
 export class ReportsController {
   constructor(private readonly db: PrismaService) {}
@@ -19,6 +23,9 @@ export class ReportsController {
       }),
       this.db.expense.groupBy({ by: ['date'], _sum: { amount: true } }),
     ]);
-    return { today: todayAtStore(), bills, expenses: expenses.map((row) => ({ date: row.date, amount: row._sum.amount })) };
+    return {
+      today: todayAtStore(),
+      ...profitSummary(bills, expenses.map((row) => ({ date: row.date, amount: row._sum.amount }))),
+    };
   }
 }

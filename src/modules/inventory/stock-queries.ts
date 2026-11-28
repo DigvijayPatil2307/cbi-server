@@ -16,9 +16,9 @@ export async function stockTotals(db: Prisma.TransactionClient, productIds?: num
   return totals;
 }
 
-export async function inventoryRows(db: Prisma.TransactionClient) {
+export async function inventoryRows(db: Prisma.TransactionClient, showCosts = true) {
   const [products, totals] = await Promise.all([
-    db.product.findMany({ orderBy: { id: 'asc' } }), stockTotals(db),
+    db.product.findMany({ orderBy: { id: 'asc' }, omit: { referenceRate: !showCosts } }), stockTotals(db),
   ]);
   return products.map((product) => {
     const { incoming, outgoing } = totals.get(product.id) ?? { incoming: amount(0), outgoing: amount(0) };
