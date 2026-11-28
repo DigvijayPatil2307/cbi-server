@@ -1,0 +1,218 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model AdminAccount {
+  id                Int     @id @default(1)
+  email             String  @unique
+  passwordHash      String  @map("password_hash")
+  credentialVersion Int     @default(1) @map("credential_version")
+  sessions          AdminSession[]
+  reset             PasswordReset?
+  drafts            WorkspaceDraft[]
+
+  @@map("admin_accounts")
+}
+
+model AdminSession {
+  tokenHash         String       @id @map("token_hash")
+  adminId           Int          @map("admin_id")
+  credentialVersion Int         @map("credential_version")
+  expiresAt         DateTime     @map("expires_at") @db.Timestamptz(3)
+  admin             AdminAccount @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId, expiresAt])
+  @@map("admin_sessions")
+}
+
+model PasswordReset {
+  adminId           Int          @id @map("admin_id")
+  challengeId       String       @map("challenge_id")
+  codeDigest        String       @map("code_digest")
+  attempts          Int          @default(0)
+  expiresAt         DateTime     @map("expires_at") @db.Timestamptz(3)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  admin             AdminAccount @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@map("password_resets")
+}
+
+model WorkspaceDraft {
+  adminId    Int          @map("admin_id")
+  kind       String
+  data       Json
+  revision   Int          @default(1)
+  updatedAt  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  admin      AdminAccount @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@id([adminId, kind])
+  @@map("workspace_drafts")
+}
+
+model Product {
+  id               Int      @id @default(autoincrement())
+  name             String
+  brand            String
+  unit             String
+  packageDetails   String   @map("package_details")
+  referenceRate    Decimal  @default(0) @map("reference_rate") @db.Decimal(16, 2)
+  gstPercent       Decimal  @default(18) @map("gst_percent") @db.Decimal(5, 2)
+  minimumStock     Decimal  @default(0) @map("minimum_stock") @db.Decimal(18, 6)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  purchaseLines    PurchaseLine[]
+  invoiceLines     InvoiceLine[]
+  movements        StockMovement[]
+
+  @@map("products")
+}
+
+model Supplier {
+  id        Int      @id @default(autoincrement())
+  name      String
+  phone     String
+  gstin     String?
+  location  String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  purchases Purchase[]
+
+  @@map("suppliers")
+}
+
+model Purchase {
+  id             Int            @id @default(autoincrement())
+  requestId      String         @unique @map("request_id")
+  date           DateTime       @db.Date
+  supplierId     Int            @map("supplier_id")
+  supplierName   String         @map("supplier_name")
+  transport      Decimal        @db.Decimal(20, 2)
+  hamali         Decimal        @db.Decimal(20, 2)
+  total          Decimal        @db.Decimal(20, 2)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  supplier       Supplier       @relation(fields: [supplierId], references: [id])
+  lines          PurchaseLine[]
+
+  @@map("purchases")
+}
+
+model PurchaseLine {
+  id            Int            @id @default(autoincrement())
+  purchaseId    Int            @map("purchase_id")
+  productId     Int            @map("product_id")
+  productName   String         @map("product_name")
+  brand         String
+  unit          String
+  quantity      Decimal        @db.Decimal(18, 6)
+  enteredRate   Decimal        @map("entered_rate") @db.Decimal(16, 2)
+  offerPercent  Decimal        @map("offer_percent") @db.Decimal(5, 2)
+  netRate       Decimal        @map("net_rate") @db.Decimal(16, 2)
+  gstPercent    Decimal        @map("gst_percent") @db.Decimal(5, 2)
+  base          Decimal        @db.Decimal(20, 2)
+  gst           Decimal        @db.Decimal(20, 2)
+  transport     Decimal        @db.Decimal(20, 2)
+  hamali        Decimal        @db.Decimal(20, 2)
+  total         Decimal        @db.Decimal(20, 2)
+  landedRate    Decimal        @map("landed_rate") @db.Decimal(24, 4)
+  purchase      Purchase       @relation(fields: [purchaseId], references: [id])
+  product       Product        @relation(fields: [productId], references: [id])
+  movement      StockMovement?
+
+  @@index([purchaseId, id])
+  @@map("purchase_lines")
+}
+
+model Invoice {
+  id              Int           @id @default(autoincrement())
+  requestId       String        @unique @map("request_id")
+  date            DateTime      @db.Date
+  customerName    String        @map("customer_name")
+  customerPhone   String        @map("customer_phone")
+  customerAddress String        @map("customer_address")
+  includesTax     Boolean       @map("includes_tax")
+  taxable         Decimal       @db.Decimal(20, 2)
+  cgst            Decimal       @db.Decimal(20, 2)
+  sgst            Decimal       @db.Decimal(20, 2)
+  total           Decimal       @db.Decimal(20, 2)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  lines           InvoiceLine[]
+  payments        Payment[]
+
+  @@index([date])
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id            Int            @id @default(autoincrement())
+  invoiceId     Int            @map("invoice_id")
+  productId     Int            @map("product_id")
+  productName   String         @map("product_name")
+  brand         String
+  unit          String
+  quantity      Decimal        @db.Decimal(18, 6)
+  saleRate      Decimal        @map("sale_rate") @db.Decimal(16, 2)
+  referenceRate Decimal        @map("reference_rate") @db.Decimal(16, 2)
+  gstPercent    Decimal        @map("gst_percent") @db.Decimal(5, 2)
+  taxable       Decimal        @db.Decimal(20, 2)
+  cgst          Decimal        @db.Decimal(20, 2)
+  sgst          Decimal        @db.Decimal(20, 2)
+  total         Decimal        @db.Decimal(20, 2)
+  invoice       Invoice        @relation(fields: [invoiceId], references: [id])
+  product       Product        @relation(fields: [productId], references: [id])
+  movement      StockMovement?
+
+  @@index([invoiceId, id])
+  @@map("invoice_lines")
+}
+
+enum StockDirection {
+  IN
+  OUT
+}
+
+model StockMovement {
+  id              Int           @id @default(autoincrement())
+  productId       Int           @map("product_id")
+  purchaseLineId  Int?          @unique @map("purchase_line_id")
+  invoiceLineId   Int?          @unique @map("invoice_line_id")
+  direction       StockDirection
+  date            DateTime      @db.Date
+  quantity        Decimal       @db.Decimal(18, 6)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  product         Product       @relation(fields: [productId], references: [id])
+  purchaseLine    PurchaseLine? @relation(fields: [purchaseLineId], references: [id])
+  invoiceLine     InvoiceLine?  @relation(fields: [invoiceLineId], references: [id])
+
+  @@index([productId, direction])
+  @@map("stock_movements")
+}
+
+model Payment {
+  id          Int      @id @default(autoincrement())
+  requestId   String?  @unique @map("request_id")
+  invoiceId   Int      @map("invoice_id")
+  date        DateTime @db.Date
+  amount      Decimal  @db.Decimal(20, 2)
+  mode        String
+  note        String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id])
+
+  @@index([invoiceId])
+  @@map("payments")
+}
+
+model Expense {
+  id          Int      @id @default(autoincrement())
+  requestId   String   @unique @map("request_id")
+  date        DateTime @db.Date
+  category    String
+  description String
+  amount      Decimal  @db.Decimal(20, 2)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([date])
+  @@map("expenses")
+}
